@@ -1,0 +1,111 @@
+# sf2pd mapping: every Salesforce -> Pipedrive translation lives here, not in code.
+# Values on the Pipedrive side must match Pipedrive names exactly (checked by `plan`
+# against data/pd/ from the last `pd-snapshot`). Every value below is an example: replace it with your own.
+
+salesforce:
+  account_record_types: [Sales]  # Account record types in scope (business or person accounts)
+  fields:                        # your org's custom field API names; a list means first non-empty wins
+    country: [Country_of_Interest__c]
+    state: [State_of_Interest__c]
+    territory: Territory__c
+    grade: Grade__c
+    license: License__c          # Yes/No, becomes the person's License field
+    lost_reason: Lost_Reason__c
+    opportunity_phone: Phone__c  # extra phone used for the territory area-code split
+  lead_note_fields:              # "Label": field, kept in each lead's migration note
+    Next step: Next_Step__c
+    Current employer: Current_Employer__c
+    Description: Description
+  deal_note_fields:              # "Label": field, kept in each deal's migration note
+    Next step: NextStep
+    Description: Description
+
+owners:
+  # Salesforce users are matched to Pipedrive users by email, then by name.
+  # Anyone with no Pipedrive user is "departed" and handled below.
+  match_overrides: {}            # "SF Full Name": "pipedrive@email"
+  successors:                    # open records of a departed rep go here
+    Former Rep One: rep.one@example.com
+    Former Rep Two: rep.two@example.com
+  default: sales.manager@example.com  # all other departed reps, and every closed record of a departed rep
+
+leads:
+  record_types: [Sales]
+  created_before: null             # switch day: the UTC time the new lead capture went live, e.g. "2026-01-31T05:00:00".
+                                   # Salesforce leads created after it are skipped (already created in Pipedrive).
+  cold_call_targets: skip        # skip | persons: what to do with the "Cold Call Target" lead record type
+  archived_statuses: [Disqualified, Converted]   # unconverted leads with these statuses load archived
+  archive_reason: Not a Good Fit  # Pipedrive requires a reason to archive a lead; the Salesforce status stays in the note
+  # every other status loads as an active lead
+
+deals:
+  pipeline: Sales
+  stages:                        # Salesforce StageName -> Pipedrive stage
+    Qualification: Qualification
+    Discovery: Discovery
+    Proposal: Proposal
+    Negotiation: Negotiation
+  won_stage: Closed Won
+  lost_stage: Closed Lost
+  # Closed deals sit in the last open stage found in OpportunityHistory; fallback below.
+  closed_fallback_stage: Qualification
+  country_by_currency:           # country for deals with none recorded
+    USD: United States
+  lost_reasons:                  # null = blank, original kept in the deal note
+    Stopped contact: Unresponsive
+    No longer interested: Timing
+    Financing constraints: Budget
+    Went with competitor: Chose Competitor
+    Other: null
+
+test_records:                    # records owned by these users are tests: label them
+  owners: [tester@example.com]
+  label: Test                    # create a "Test" lead label and deal label in Pipedrive, then run pd-snapshot
+
+grade_labels:                    # grade field -> Pipedrive label (leads and deals)
+  A: Hot
+  B: Warm
+  C: Cold
+
+sources:                         # Salesforce LeadSource -> Pipedrive source channel
+  Facebook Ad: Facebook
+  Facebook: Facebook
+  LinkedIn Ad: LinkedIn
+  Cold Call: Cold Call
+  Website: Website
+  Search Engine: Website
+  Event: Event
+  Referral: Referral
+  Other: Other
+  "": Other
+
+activities:
+  skip_subtypes: [Email, ListEmail]      # emails not migrated
+  call_types: [Call, Cold Call]          # SF Task Type values that become Pipedrive "call"
+  meeting_types: [Meeting]               # plus every Event
+  # everything else becomes "task"; the SF Type is kept in the subject
+
+products:
+  attach_to: open                        # open | all | none (none if a Pipedrive automation adds the product)
+  by_country:
+    United States: Standard Package
+  catalog:                               # created by `setup`
+    Standard Package: {price: 10000, currency: USD}
+
+territory_split:
+  # Combined territory values to retire. Split them by the person's phone area code (US numbers);
+  # no match leaves Territory blank and keeps the original value in the record's note.
+  North/South:
+    "555": North
+    "556": South
+
+custom_fields:                           # created by `setup`; names as they'll appear in Pipedrive
+  deal_and_lead:
+    country: Country of Interest
+    state: State of Interest
+    territory: Territory of Interest
+    sf_owner: Salesforce Owner
+    sf_id: Salesforce ID
+  person:
+    license: License
+    sf_id: Salesforce ID
